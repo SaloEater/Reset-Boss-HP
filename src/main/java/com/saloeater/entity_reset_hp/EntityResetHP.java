@@ -17,7 +17,7 @@ public class EntityResetHP
 
     public EntityResetHP()
     {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC, "entity_reset_hp-server.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, ServerConfig.SPEC, "entity_reset_hp.toml");
 
         var forgeBus = MinecraftForge.EVENT_BUS;
         forgeBus.register(ServerEvents.class);
