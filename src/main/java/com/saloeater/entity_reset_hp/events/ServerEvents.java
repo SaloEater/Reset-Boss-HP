@@ -2,6 +2,7 @@ package com.saloeater.entity_reset_hp.events;
 
 import com.saloeater.entity_reset_hp.EntityResetHP;
 import com.saloeater.entity_reset_hp.config.ServerConfig;
+import com.saloeater.entity_reset_hp.data.DeadMobsData;
 import com.saloeater.entity_reset_hp.resethp.MobResetHPProvider;
 import com.saloeater.entity_reset_hp.resethp.PendingDeathNotification;
 import com.saloeater.entity_reset_hp.resethp.PlayerResetHPProvider;
@@ -159,6 +160,61 @@ public class ServerEvents {
     }
 
     @SubscribeEvent
+    public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        Player player = event.getEntity();
+        UUID playerUUID = player.getUUID();
+        var server = player.getServer();
+        if (server == null) return;
+
+        DeadMobsData deadMobsData = DeadMobsData.get(server);
+
+        // Clean up dead mobs from player's tracking list and update dead mobs data
+        player.getCapability(PlayerResetHPProvider.CAPABILITY).ifPresent(cap -> {
+            Set<UUID> mobsToCleanup = new HashSet<>();
+
+            // Find all dead mobs this player needs to clean up
+            for (Map.Entry<UUID, Set<UUID>> entry : deadMobsData.getDeadMobs().entrySet()) {
+                UUID deadMobUUID = entry.getKey();
+                Set<UUID> playersNeedingCleanup = entry.getValue();
+
+                if (playersNeedingCleanup.contains(playerUUID)) {
+                    mobsToCleanup.add(deadMobUUID);
+                }
+            }
+
+            // Remove dead mobs from player's tracking list
+            if (!mobsToCleanup.isEmpty()) {
+                int removedCount = cap.cleanupDeadMobs(mobsToCleanup);
+
+                if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
+                    EntityResetHP.LOGGER.debug("Cleaned up {} dead mob(s) from player {} tracking list",
+                            removedCount, player.getName().getString());
+                }
+
+                // Remove this player from each dead mob's cleanup set
+                for (UUID deadMobUUID : mobsToCleanup) {
+                    Set<UUID> playersNeedingCleanup = deadMobsData.getDeadMobs().get(deadMobUUID);
+                    if (playersNeedingCleanup != null) {
+                        playersNeedingCleanup.remove(playerUUID);
+
+                        // If no more players need cleanup, remove the mob from saved data
+                        if (playersNeedingCleanup.isEmpty()) {
+                            deadMobsData.removeDeadMob(deadMobUUID);
+                            if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
+                                EntityResetHP.LOGGER.debug("Removed dead mob {} from cleanup map (all players cleaned up)",
+                                        deadMobUUID);
+                            }
+                        } else {
+                            // Mark as dirty since we modified the set
+                            deadMobsData.setDirty();
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    @SubscribeEvent
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         Player player = event.getEntity();
 
@@ -167,6 +223,15 @@ public class ServerEvents {
         if (server != null && server.isSingleplayer()) {
             if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
                 EntityResetHP.LOGGER.debug("Player {} logged out from singleplayer - skipping HP reset (world pauses)",
+                        player.getName().getString());
+            }
+            return;
+        }
+
+        // Check if reset on logout is enabled
+        if (!ServerConfig.RESET_ON_LOGOUT.get()) {
+            if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
+                EntityResetHP.LOGGER.debug("Player {} logged out - skipping HP reset (reset_on_logout is disabled)",
                         player.getName().getString());
             }
             return;
@@ -195,15 +260,55 @@ public class ServerEvents {
             return;
         }
 
-        // Handle configured mob death - clear tracking data
+        // Handle configured mob death - clear tracking data and remove from all players
         if (entity instanceof LivingEntity mob && isConfiguredMobEntity(mob)) {
+            UUID mobUUID = mob.getUUID();
+
             if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
                 EntityResetHP.LOGGER.debug("Configured mob {} died - clearing all tracking data",
                         mob.getType().getDescription().getString());
             }
+
+            // Get list of players who interacted with this mob before clearing
             mob.getCapability(MobResetHPProvider.CAPABILITY).ifPresent(cap -> {
+                var playerUUIDs = new HashSet<>(cap.getPlayersWhoInteracted().keySet());
+
+                // Track which players need to clean up this dead mob
+                Set<UUID> playersNeedingCleanup = ConcurrentHashMap.newKeySet();
+
+                // Remove this mob from each ONLINE player's tracking list
+                var server = mob.getServer();
+                if (server != null) {
+                    for (UUID playerUUID : playerUUIDs) {
+                        var player = server.getPlayerList().getPlayer(playerUUID);
+                        if (player != null) {
+                            // Player is online - clean up immediately
+                            player.getCapability(PlayerResetHPProvider.CAPABILITY).ifPresent(playerCap -> {
+                                playerCap.removeMob(mobUUID);
+                            });
+                        } else {
+                            // Player is offline - mark for cleanup on login
+                            playersNeedingCleanup.add(playerUUID);
+                        }
+                    }
+
+                    // Only add to saved data if there are offline players who need cleanup
+                    if (!playersNeedingCleanup.isEmpty()) {
+                        DeadMobsData deadMobsData = DeadMobsData.get(server);
+                        deadMobsData.addDeadMob(mobUUID, playersNeedingCleanup);
+                        if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
+                            EntityResetHP.LOGGER.debug("Added dead mob {} to cleanup map for {} offline player(s)",
+                                    mobUUID, playersNeedingCleanup.size());
+                        }
+                    }
+                }
+
+                // Clear the mob's capability data
                 cap.clearAllData();
             });
+
+            // Remove from pending death notifications (if any)
+            PENDING_DEATH_NOTIFICATIONS.remove(mobUUID);
         }
     }
 

@@ -4,9 +4,7 @@ import com.saloeater.entity_reset_hp.events.ServerEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 public class PlayerResetHP {
     private Map<UUID, Long> mobsThatWereHit = new HashMap<>();
@@ -21,6 +19,20 @@ public class PlayerResetHP {
 
     public void insertMobThatWasHit(UUID uuid, long timestamp) {
         mobsThatWereHit.put(uuid, timestamp);
+    }
+
+    public void removeMob(UUID mobUUID) {
+        mobsThatWereHit.remove(mobUUID);
+    }
+
+    public int cleanupDeadMobs(Set<UUID> deadMobUUIDs) {
+        int removedCount = 0;
+        for (UUID deadMobUUID : deadMobUUIDs) {
+            if (mobsThatWereHit.remove(deadMobUUID) != null) {
+                removedCount++;
+            }
+        }
+        return removedCount;
     }
 
     public void notifyMobsThatWereHit(Player player, long timestamp) {
@@ -38,11 +50,16 @@ public class PlayerResetHP {
                 }
             }
 
-            if (mob == null || !mob.isAlive()) {
-                // Mob is not loaded or dead - add pending notification for when it loads
+            if (mob == null) {
+                // Mob is not loaded - add pending notification for when it loads
                 PendingDeathNotification notification = new PendingDeathNotification(
                         player.getUUID(), timestamp, playerDimension);
                 ServerEvents.addPendingDeathNotification(mobUUID, notification);
+                continue;
+            }
+
+            if (!mob.isAlive()) {
+                // Mob is dead - skip it (should have been removed from tracking already)
                 continue;
             }
 
