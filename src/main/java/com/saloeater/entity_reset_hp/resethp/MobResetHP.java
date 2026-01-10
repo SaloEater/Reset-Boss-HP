@@ -67,7 +67,12 @@ public class MobResetHP {
     public void resetHPToMax(LivingEntity mob) {
         float oldHealth = mob.getHealth();
         float maxHealth = mob.getMaxHealth();
-        mob.setHealth(maxHealth);
+
+        float percentageRestored = ServerConfig.PERCENTAGE_RESTORED.get();
+        float missingHealth = maxHealth - oldHealth;
+        float newHealth = oldHealth + (missingHealth * (percentageRestored / 100.0f));
+
+        mob.setHealth(newHealth);
         EntityResetHP.LOGGER.info("Reset HP for {} from {}/{} to {}/{}",
                 mob.getType().getDescription().getString(),
                 String.format("%.1f", oldHealth),

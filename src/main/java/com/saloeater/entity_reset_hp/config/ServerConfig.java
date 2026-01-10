@@ -14,6 +14,7 @@ public class ServerConfig {
     public static final ForgeConfigSpec.BooleanValue SAME_DIMENSION_ONLY;
     public static final ForgeConfigSpec.BooleanValue RESET_ON_LOGOUT;
     public static final ForgeConfigSpec.BooleanValue ENABLE_DEBUG_LOGGING;
+    public static final ForgeConfigSpec.IntValue PERCENTAGE_RESTORED;
 
     public enum ResetMode {
         ANY_PLAYER_DIES,
@@ -65,6 +66,12 @@ public class ServerConfig {
                         "false = Only log HP reset events (minimal logging)",
                         "Default: false")
                 .define("enable_debug_logging", false);
+
+        PERCENTAGE_RESTORED = BUILDER
+                .comment("Percentage of HP to restore when a reset is triggered.",
+                        "Value should be between 0 and 100.",
+                        "Default: 100")
+                .defineInRange("percentage_restored", 50, 0, 100);
 
         BUILDER.pop();
         SPEC = BUILDER.build();
