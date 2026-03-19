@@ -3,9 +3,11 @@ package com.saloeater.entity_reset_hp.resethp;
 import com.saloeater.entity_reset_hp.EntityResetHP;
 import com.saloeater.entity_reset_hp.config.ServerConfig;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -145,8 +147,15 @@ public class MobResetHP {
         return true;
     }
 
-    private void clearDataAndResetHP(LivingEntity mob) {
-        resetHPToMax(mob);
+    private void clearDataAndAct(LivingEntity mob) {
+        ResourceLocation entityId = ForgeRegistries.ENTITY_TYPES.getKey(mob.getType());
+        if (entityId != null && ServerConfig.MOB_TO_DESPAWN.get().contains(entityId.toString())) {
+            EntityResetHP.LOGGER.info("Despawning {} (UUID: {})",
+                    mob.getType().getDescription().getString(), mob.getUUID());
+            mob.discard();
+        } else {
+            resetHPToMax(mob);
+        }
         playerInteractionTimestamps.clear();
         playerDeathTimestamps.clear();
         playerDeathDimensions.clear();
@@ -168,7 +177,7 @@ public class MobResetHP {
             // Reset if ANY player who attacked the mob has died (after hitting, in correct dimension)
             for (UUID playerUUID : playerInteractionTimestamps.keySet()) {
                 if (isValidPlayerDeath(playerUUID, mobDimension, sameDimensionOnly)) {
-                    clearDataAndResetHP(mob);
+                    clearDataAndAct(mob);
                     return;
                 }
             }
@@ -176,12 +185,12 @@ public class MobResetHP {
             // Reset only if ALL players who attacked the mob have died
             for (UUID playerUUID : playerInteractionTimestamps.keySet()) {
                 if (!isValidPlayerDeath(playerUUID, mobDimension, sameDimensionOnly)) {
-                    return; // At least one player hasn't died validly
+                    return; // At least one player hit the mob after his death
                 }
             }
 
-            // All players who hit the mob have died validly
-            clearDataAndResetHP(mob);
+            // All players who hit the mob have died and didn't hit it again
+            clearDataAndAct(mob);
         }
     }
 }

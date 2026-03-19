@@ -8,6 +8,7 @@ import com.saloeater.entity_reset_hp.resethp.PendingDeathNotification;
 import com.saloeater.entity_reset_hp.resethp.PlayerResetHPProvider;
 import com.saloeater.entity_reset_hp.util.LivingHurtEventOutcome;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -56,11 +57,10 @@ public class ServerEvents {
                 }
             }
         }
-        if (event.getObject() instanceof Player player && !player.getCapability(PlayerResetHPProvider.CAPABILITY).isPresent()) {
+        if (event.getObject() instanceof ServerPlayer player && !player.getCapability(PlayerResetHPProvider.CAPABILITY).isPresent()) {
             event.addCapability(PlayerResetHPProvider.IDENTIFIER, new PlayerResetHPProvider());
             if (ServerConfig.ENABLE_DEBUG_LOGGING.get()) {
-                EntityResetHP.LOGGER.debug("Attached PlayerResetHPProvider to player {} (UUID: {})",
-                        player.getName().getString(), player.getUUID());
+                EntityResetHP.LOGGER.debug("Attached PlayerResetHPProvider to player (UUID: {})", player.getUUID());
             }
         }
     }
@@ -156,7 +156,8 @@ public class ServerEvents {
         }
 
         String entityIdString = entityId.toString();
-        return ServerConfig.MOB_ENTITIES.get().contains(entityIdString);
+        return ServerConfig.MOB_TO_RESET_HP.get().contains(entityIdString)
+                || ServerConfig.MOB_TO_DESPAWN.get().contains(entityIdString);
     }
 
     @SubscribeEvent

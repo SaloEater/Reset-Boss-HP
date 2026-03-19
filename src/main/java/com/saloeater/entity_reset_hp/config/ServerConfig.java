@@ -8,7 +8,8 @@ public class ServerConfig {
     public static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
     public static final ForgeConfigSpec SPEC;
 
-    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MOB_ENTITIES;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MOB_TO_RESET_HP;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MOB_TO_DESPAWN;
     public static final ForgeConfigSpec.EnumValue<ResetMode> RESET_MODE;
     public static final ForgeConfigSpec.IntValue COMBAT_TIMEOUT_SECONDS;
     public static final ForgeConfigSpec.BooleanValue SAME_DIMENSION_ONLY;
@@ -24,12 +25,20 @@ public class ServerConfig {
     static {
         BUILDER.push("Mob Reset HP Configuration");
 
-        MOB_ENTITIES = BUILDER
+        MOB_TO_RESET_HP = BUILDER
                 .comment("List of mob entity IDs that should have HP reset when players who damaged them die or logout (if enabled).",
                         "Format: \"minecraft:zombie\", \"minecraft:skeleton\", etc.",
                         "Default: [\"minecraft:wither\", \"minecraft:ender_dragon\", \"minecraft:warden\", \"minecraft:elder_guardian\"]")
-                .defineList("mob_entities",
+                .defineList("mob_to_reset_hp",
                         List.of("minecraft:wither", "minecraft:ender_dragon", "minecraft:warden", "minecraft:elder_guardian"),
+                        obj -> obj instanceof String);
+
+        MOB_TO_DESPAWN = BUILDER
+                .comment("List of mob entity IDs that should be despawned (silently removed) when players who damaged them die or logout (if enabled).",
+                        "Format: \"minecraft:zombie\", \"minecraft:skeleton\", etc.",
+                        "Default: [] (empty)")
+                .defineList("mob_to_despawn",
+                        List.of(),
                         obj -> obj instanceof String);
 
         RESET_MODE = BUILDER
